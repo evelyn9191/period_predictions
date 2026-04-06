@@ -344,6 +344,21 @@ def parse_cycle_data(csv_file: str) -> List[Tuple[datetime, datetime, int, int]]
         df = pd.read_csv(csv_file, parse_dates=['start_date', 'end_date'])
         df = df.dropna()
         df = df.sort_values('start_date', ascending=False)
+        
+        # Use provided period_duration if available, otherwise default to 7 days
+        if 'period_duration' in df.columns:
+            df['period_duration'] = df['period_duration']
+        else:
+            df['period_duration'] = 7
+        
+        # Calculate cycle length (time between period starts)
+        df['cycle_length'] = df['start_date'].diff(-1).dt.days
+        
+        # For the most recent cycle (last row), estimate based on average of other cycles
+        if pd.isna(df.loc[df.index[-1], 'cycle_length']):
+            avg_cycle_length = df.loc[df.index[:-1], 'cycle_length'].mean()
+            df.loc[df.index[-1], 'cycle_length'] = int(avg_cycle_length)
+        
         return [
             (row['start_date'].to_pydatetime(), 
              row['end_date'].to_pydatetime(), 
@@ -370,7 +385,8 @@ def main():
     
     if not cycle_data:
         print(f"No valid cycle data found in {args.csv}. Please check the file format.")
-        print("Expected CSV format: start_date,end_date,cycle_length")
+        print("Expected CSV format: start_date,end_date")
+        print("Note: cycle_length and period_duration will be calculated automatically")
         return
         
     print(f"Loaded {len(cycle_data)} cycles.")
